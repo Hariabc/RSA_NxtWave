@@ -96,3 +96,27 @@ async def test_save_upload_accepts_aac_and_cleans_up():
     assert temp_path.suffix == ".aac"
     cleanup_temp_file(temp_path)
     assert not temp_path.exists()
+
+
+def test_prepare_audio_converts_real_aac_to_m4a_and_cleans_up(tmp_path):
+    import subprocess
+    import imageio_ffmpeg
+    from app.utils.file_utils import prepare_audio_for_transcription
+
+    aac_file = tmp_path / "sample.aac"
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    subprocess.run(
+        [ffmpeg_exe, "-y", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "0.3", "-c:a", "aac", str(aac_file)],
+        check=True,
+        capture_output=True,
+    )
+
+    transcribe_path, converted_path = prepare_audio_for_transcription(aac_file)
+    try:
+        assert transcribe_path.suffix == ".m4a"
+        assert converted_path == transcribe_path
+        assert transcribe_path.exists()
+        assert transcribe_path.stat().st_size > 0
+    finally:
+        cleanup_temp_file(converted_path)
+    assert not transcribe_path.exists()

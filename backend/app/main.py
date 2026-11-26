@@ -22,7 +22,12 @@ from app.services.openai_service import (
     generate_rsa_report,
     transcribe_audio_file,
 )
-from app.utils.file_utils import cleanup_temp_file, sanitize_filename_part, save_upload_to_temp
+from app.utils.file_utils import (
+    cleanup_temp_file,
+    prepare_audio_for_transcription,
+    sanitize_filename_part,
+    save_upload_to_temp,
+)
 
 logger = logging.getLogger("rsa_studio")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -123,13 +128,16 @@ def create_app() -> FastAPI:
             )
 
         temp_audio_path = None
+        converted_audio_path = None
         try:
             temp_audio_path = await save_upload_to_temp(audio, max_bytes=cfg.max_upload_bytes)
             logger.info("Processing audio upload (temporary storage initialized).")
 
+            transcribe_path, converted_audio_path = prepare_audio_for_transcription(temp_audio_path)
+
             transcript = transcribe_audio_file(
                 client=client,
-                audio_path=temp_audio_path,
+                audio_path=transcribe_path,
                 model=cfg.active_transcription_model,
             )
 
@@ -144,6 +152,7 @@ def create_app() -> FastAPI:
             return ProcessResponse(transcript=transcript, report=report)
         finally:
             await audio.close()
+            cleanup_temp_file(converted_audio_path)
             cleanup_temp_file(temp_audio_path)
 
     @app.post("/api/export/student", tags=["Export"])
