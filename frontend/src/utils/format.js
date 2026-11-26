@@ -1,4 +1,5 @@
 export const SUPPORTED_EXTENSIONS = [
+  ".aac",
   ".mp3",
   ".wav",
   ".m4a",
@@ -33,7 +34,7 @@ export function validateAudioFile(file, maxUploadMb = DEFAULT_MAX_UPLOAD_MB) {
   const name = (file.name || "").toLowerCase();
   const hasSupportedExtension = SUPPORTED_EXTENSIONS.some((ext) => name.endsWith(ext));
   if (!hasSupportedExtension) {
-    return "Unsupported audio format. Please upload MP3, WAV, M4A, WEBM, OGG, MP4, MPEG, MPGA, or FLAC.";
+    return "Unsupported audio format. Please upload AAC, MP3, WAV, M4A, WEBM, OGG, MP4, MPEG, MPGA, or FLAC.";
   }
 
   if (file.size === 0) {

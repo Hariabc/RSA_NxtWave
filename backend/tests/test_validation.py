@@ -82,3 +82,17 @@ async def test_save_upload_succeeds_and_cleans_up():
     assert temp_path.suffix == ".m4a"
     cleanup_temp_file(temp_path)
     assert not temp_path.exists()
+
+
+@pytest.mark.anyio
+async def test_save_upload_accepts_aac_and_cleans_up():
+    upload = UploadFile(
+        file=io.BytesIO(b"\xff\xf1\x50\x80\x02\x1f\xfcfake-aac-data"),
+        filename="feedback.aac",
+        headers=Headers({"content-type": "audio/aac"}),
+    )
+    temp_path = await save_upload_to_temp(upload, max_bytes=1024 * 1024)
+    assert temp_path.exists()
+    assert temp_path.suffix == ".aac"
+    cleanup_temp_file(temp_path)
+    assert not temp_path.exists()

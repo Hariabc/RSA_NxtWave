@@ -8,6 +8,7 @@ from fastapi import HTTPException, UploadFile, status
 
 
 SUPPORTED_AUDIO_EXTENSIONS = {
+    ".aac",
     ".mp3",
     ".wav",
     ".m4a",

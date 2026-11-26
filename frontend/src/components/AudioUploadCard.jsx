@@ -119,7 +119,7 @@ export default function AudioUploadCard({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".mp3,.wav,.m4a,.webm,.ogg,.oga,.mp4,.mpeg,.mpga,.flac,audio/*"
+            accept=".aac,.mp3,.wav,.m4a,.webm,.ogg,.oga,.mp4,.mpeg,.mpga,.flac,audio/*"
             onChange={handleFileInputChange}
             className="hidden"
           />
@@ -148,7 +148,7 @@ export default function AudioUploadCard({
                 Drag and drop the interview audio recording here
               </p>
               <p className="text-xs text-[#6C7AA7] mt-1">
-                Supported formats: MP3, WAV, M4A, WEBM, OGG, MP4, MPEG, MPGA, FLAC (Max {maxUploadMb} MB)
+                Supported formats: AAC, MP3, WAV, M4A, WEBM, OGG, MP4, MPEG, MPGA, FLAC (Max {maxUploadMb} MB)
               </p>
 
               <button
