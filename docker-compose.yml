@@ -1,0 +1,17 @@
+services:
+  rsa-studio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+        VITE_ACCESS_KEY: ${VITE_ACCESS_KEY:-}
+    ports:
+      - "${PORT:-8000}:8000"
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: 8000
+      STATIC_DIR: /app/static
+    restart: unless-stopped
