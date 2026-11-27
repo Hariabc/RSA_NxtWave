@@ -117,7 +117,7 @@ export default function CompanyReportsTab({
         <ol className="divide-y divide-[#ECEFF6] rounded-xl border border-[#E2E6F0] overflow-hidden">
           {approvedReports.map((entry, idx) => {
             const { id, report } = entry;
-            const { student_name, interview_rounds, final_status, role } = report.student_info;
+            const { student_name, interview_round, final_status, role } = report.student_info;
             const isExportingThis = exportingStudentId === id;
 
             return (
@@ -131,7 +131,7 @@ export default function CompanyReportsTab({
                       {idx + 1}. {student_name}
                     </span>
                     <span className="text-[#9AA5C4]">&ndash;</span>
-                    <span className="text-sm font-medium text-[#4B5675]">{interview_rounds}</span>
+                    <span className="text-sm font-medium text-[#4B5675]">{interview_round}</span>
                     <span className="text-[#9AA5C4]">&ndash;</span>
                     <span
                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getStatusBadgeStyle(
@@ -142,7 +142,7 @@ export default function CompanyReportsTab({
                     </span>
                   </div>
                   <p className="text-xs text-[#6C7AA7]">
-                    Role: {role} &bull; Final Rating: {report.overall_rating || "Not rated"}
+                    Role: {role} &bull; Overall Rating: {report.overall_rating || "Provisional"}
                   </p>
                 </div>
 

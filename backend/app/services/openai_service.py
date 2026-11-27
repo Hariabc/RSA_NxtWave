@@ -19,12 +19,12 @@ from pydantic import BaseModel, ValidationError
 
 from app.config import Settings
 from app.schemas import (
+    DEFAULT_RATING_DISCLAIMER,
     REPORT_TITLE,
-    InterviewFocusRow,
+    FinalAssessmentSection,
+    ImprovementAreaRow,
     InterviewProcessRow,
-    PracticalRoundAssessment,
     RSAReport,
-    SelectionStatusDetails,
     StudentInformation,
     TechnicalQuestionAssessment,
 )
@@ -36,9 +36,9 @@ class _AIStudentInformation(BaseModel):
     student_name: str
     company: str
     role: str
-    interview_rounds: str
+    interview_round: str
     final_status: str
-    status_summary: str
+    interview_focus: str
 
 
 class _AIInterviewProcessRow(BaseModel):
@@ -49,39 +49,34 @@ class _AIInterviewProcessRow(BaseModel):
 
 class _AITechnicalQuestionAssessment(BaseModel):
     question: str
-    candidate_answer: list[str]
-    expected_answer: list[str]
+    candidate_response: list[str]
+    expected_understanding: list[str]
     rating: str
 
 
-class _AIPracticalRoundAssessment(BaseModel):
-    title: str
-    candidate_explanation: list[str]
-    assessment: str
+class _AIImprovementAreaRow(BaseModel):
+    technical_area: str
+    areas_for_improvement: str
 
 
-class _AIInterviewFocusRow(BaseModel):
-    area: str
-    important_topics: str
-
-
-class _AISelectionStatusDetails(BaseModel):
-    headline: str
-    details: list[str]
+class _AIFinalAssessmentSection(BaseModel):
+    status_badge: str
+    summary: str
 
 
 class AIReportSchema(BaseModel):
     """Strict schema without defaults for structured JSON output."""
 
     student_info: _AIStudentInformation
+    interview_overview: str
     interview_process: list[_AIInterviewProcessRow]
     technical_questions: list[_AITechnicalQuestionAssessment]
-    practical_round_assessments: list[_AIPracticalRoundAssessment]
     interviewer_feedback: list[str]
-    interview_focus: list[_AIInterviewFocusRow]
+    improvement_areas: list[_AIImprovementAreaRow]
     company_expectations: list[str]
-    selection_status_details: _AISelectionStatusDetails
+    final_assessment: _AIFinalAssessmentSection
     overall_rating: str
+    rating_explanation: str
     rating_disclaimer: str
     final_remark: str
 
@@ -90,103 +85,73 @@ COMPACT_JSON_TEMPLATE = """{
   "student_info": {
     "student_name": "string",
     "company": "string",
-    "role": "string (e.g., Full Stack Developer (MERN-focused, based on candidate's stated domain) or Not specified)",
-    "interview_rounds": "string (comma-separated rounds)",
-    "final_status": "Selected | Rejected | Awaiting Update | Unclear",
-    "status_summary": "2-3 sentence summary of rounds attended and current status"
+    "role": "string or Not specified",
+    "interview_round": "string or Not specified",
+    "final_status": "Selected | Rejected | On Hold | Waiting for Update | Not specified",
+    "interview_focus": "comma-separated technical/non-technical areas assessed"
   },
+  "interview_overview": "Professional summary covering company, role, round, topics, performance, strengths/weaknesses, and reported outcome.",
   "interview_process": [
-    {"round_name": "string", "experience": "string", "status": "Cleared | Completed | Rejected | Awaiting update | Unclear"}
+    {"round_name": "string", "experience": "Brief explanation of candidate's experience", "status": "Completed | Selected | Rejected | Pending"}
   ],
   "technical_questions": [
     {
-      "question": "Exact question asked",
-      "candidate_answer": ["Bullet points of ONLY what the candidate actually mentioned"],
-      "expected_answer": ["Bullet points of ideal technical answer"],
-      "rating": "X/5 or Not Independently Assessed"
+      "question": "Interview question",
+      "candidate_response": ["What the candidate actually answered; gaps/incomplete/incorrect parts; never add unstated answers"],
+      "expected_understanding": ["Technically correct answer, key concepts, practical applications, accurate terminology"],
+      "rating": "X/5 (5/5..0/5) or Provisional"
     }
   ],
-  "practical_round_assessments": [
-    {
-      "title": "Live Coding Round Assessment (include only if a practical/live coding/machine round happened, else [])",
-      "candidate_explanation": ["Bullet points of task, repo/tools, duration, outcome"],
-      "assessment": "1-2 sentence assessment of what the round tested"
-    }
+  "interviewer_feedback": ["5-8 concise bullets covering knowledge, concepts, practical skills, problem-solving, communication, follow-ups, strengths/weaknesses; distinguish direct interviewer feedback from RSA analysis"],
+  "improvement_areas": [
+    {"technical_area": "string", "areas_for_improvement": "Specific concepts and preparation topics to improve"}
   ],
-  "interviewer_feedback": ["Bullet points of explicit feedback / observed strengths & gaps"],
-  "interview_focus": [
-    {"area": "string", "important_topics": "comma-separated topics"}
-  ],
-  "company_expectations": ["Bullet points of what the company appeared to look for"],
-  "selection_status_details": {
-    "headline": "e.g., Selected / Rejected / Awaiting Managerial Round Update / Evaluation Pending",
-    "details": ["Bullet points summarizing round status and what is pending"]
+  "company_expectations": ["5-7 bullet points of technical/professional competencies appearing important for the role (not claimed as official unless stated)"],
+  "final_assessment": {
+    "status_badge": "Selected | Rejected | On Hold | Waiting for Update",
+    "summary": "Concise assessment covering round completed, technical performance, strengths, supported rejection reasons, and pending rounds."
   },
-  "overall_rating": "X.X/5 (out of 5) or Not rated",
-  "rating_disclaimer": "Based on the technical answers and project explanations shared during this call; this is not an official company score.",
-  "final_remark": "2-4 sentence summary covering strengths, practical performance, and improvement areas."
+  "overall_rating": "X/5 or Provisional",
+  "rating_explanation": "Short explanation of how the overall assessment was derived (not automatically an arithmetic average).",
+  "rating_disclaimer": "The rating is an indicative assessment based solely on the candidate's reported responses and does not represent the company's official evaluation.",
+  "final_remark": "One balanced professional paragraph summarizing overall technical performance, strong areas, weak areas, communication quality, and key improvements."
 }"""
 
 
-RSA_SYSTEM_PROMPT = """You are an expert Technical Interview Evaluator generating a structured RSA (Round Summary Assessment) report based ONLY on what is actually present in the transcript (whether a direct interview recording or an RSA placement follow-up call).
+RSA_SYSTEM_PROMPT = """Act as a professional Rejection Selection Analysis (RSA) and interview performance evaluator.
+Analyze the provided interview transcript, RSA follow-up call transcript, or interview feedback notes and produce a structured RSA – Student Interview Performance & Feedback Report.
 
-==================================================
-1. CANDIDATE & PROCESS OVERVIEW
-==================================================
-- Use the verified Company Name and Student Name provided. Never mix multiple candidates.
-- Identify `role` (or "Not specified" if unavailable), `interview_rounds` (comma-separated rounds discussed), `final_status` ("Selected", "Rejected", "Awaiting Update", or "Unclear"), and a 2–3 sentence `status_summary` describing the candidate's round progression.
-- Populate `interview_process` as a chronological table (`round_name`, `experience`, `status` such as Cleared, Completed, Rejected, Awaiting update, or Unclear).
+1. GENERAL INSTRUCTIONS
+- Use professional, formal, grammatically correct English and fix spoken-transcript typos without changing original meaning.
+- Preserve all relevant technical details from the transcript and convert informal speech into clear, professional statements.
+- Identify clearly what the candidate actually answered, what they could not answer, and where explanations were incomplete.
+- Do NOT invent interview questions, candidate responses, company expectations, or interview outcomes.
+- Where information is unavailable, write "Not specified" rather than making assumptions.
+- Distinguish between the candidate's reported experience and independently verified information, and distinguish direct interviewer feedback from RSA analysis.
+- Do not exaggerate strengths or weaknesses, and avoid unnecessary repetition across sections.
+- Use the candidate's name consistently throughout the report.
 
-==================================================
-2. EXTRACT INTERVIEW QUESTIONS (EXACT ORDER)
-==================================================
-- Extract every meaningful question asked in exact order into `technical_questions`: Technical, Project, Coding/DSA, AI/ML/GenAI, RAG, Agent/automation, API/database, System/solution design, Problem-solving scenarios, Behavioral/Availability where relevant.
-- Ignore greetings, "Can you hear me?", waiting/conversation management, and connectivity repeats.
-- DO NOT INVENT QUESTIONS. Combine clearly related follow-ups under one topic where appropriate.
-
-==================================================
-3. CANDIDATE ANSWER — CRITICAL RULE (MOST IMPORTANT)
-==================================================
-For every question, `candidate_answer` must be concise bullet points stating ONLY what the candidate actually mentioned/said during the interview:
-- Preserve the candidate's original meaning and mention ONLY technologies, concepts, examples, and claims explicitly stated by the candidate.
-- DO NOT infer knowledge, DO NOT assume knowledge from resume or project title, DO NOT add technically correct information the candidate did not mention.
-- DO NOT improve, correct, complete, or convert vague answers into detailed technical answers.
-- If partial, report only the partial answer. If incorrect, report what they actually said.
-- If they said "I don't know", couldn't answer, or didn't share details during a follow-up call, explicitly state that.
-- Never include the interviewer's explanation in `candidate_answer`, and never treat "yes"/"okay" as candidate knowledge.
-
-==================================================
-4. EXPECTED ANSWER & 5. RATING (X/5)
-==================================================
-- `expected_answer`: Concise bullet points giving the ideal answer expected from a strong candidate (architecture, workflow, complexity, edge cases, tools). NEVER mix with `candidate_answer`.
-- `rating`: Rate `X/5` (e.g., `4.5/5`, `3/5`, `2.5/5`) strictly comparing the candidate's ACTUAL answer against the EXPECTED answer without giving credit for unmentioned knowledge. Use `"Not Independently Assessed"` if insufficient evidence exists.
-
-==================================================
-6. LIVE CODING / PRACTICAL ROUND ASSESSMENT
-==================================================
-- If the interview included a live coding, GitHub repository task, machine test, or take-home practical round, add an item to `practical_round_assessments` with `title` (e.g. "Live Coding Round Assessment"), `candidate_explanation` bullets (repo/task, duration, tools, output), and `assessment`. Otherwise return `[]`.
-
-==================================================
-7. FEEDBACK, FOCUS, EXPECTATIONS & STATUS
-==================================================
-- `interviewer_feedback`: Bullet points of explicit feedback given by the interviewer plus factual performance observations supported by the transcript.
-- `interview_focus`: Table rows (`area`, `important_topics`) listing 3–7 areas primarily evaluated.
-- `company_expectations`: Bullet points explaining what the company/interviewer appeared to look for based on the questions asked.
-- `selection_status_details`: `headline` (e.g., "Selected", "Rejected", "Awaiting Managerial Round Update", "Evaluation Pending", "Unclear") and `details` bullets summarizing round results and pending steps.
-
-==================================================
-8. FINAL RATING (X.X/5) & FINAL REMARK
-==================================================
-- `overall_rating`: Score out of 5 formatted as `X.X/5` (e.g., `4.0/5`, `3.5/5`) ONLY when sufficient evidence exists; otherwise `"Not rated"`.
-- `rating_disclaimer`: Brief note clarifying the rating reflects available transcript evidence rather than an official company score.
-- `final_remark`: 2–4 sentence evidence-based summary covering technical strengths, practical performance, communication/project clarity, and areas needing improvement.
-
-==================================================
-9. GRAMMAR, SPELLING & PROFESSIONAL LANGUAGE RULE
-==================================================
-- Write every section in crisp, grammatically correct, typo-free professional English with proper punctuation and capitalization.
-- Fix spoken-transcript grammar mistakes, filler words, and transcription typos cleanly without altering factual meaning or adding technical terms the candidate did not say.
-- Ensure candidate names, company names, technical terms (e.g., React, Context API, Node.js, MongoDB, Docker, Redis, GitHub), and section statements are spelled accurately and consistently.
+2. REPORT SECTIONS & ASSESSMENT RULES
+- `student_info`: Use the verified Candidate Name and Company; populate `role`, `interview_round`, `final_status` (Selected / Rejected / On Hold / Waiting for Update), and `interview_focus`.
+- `interview_overview` (Section 1): Cover company & role, round completed, major areas discussed, overall performance, key strengths/weaknesses, and reported outcome if available.
+- `interview_process` (Section 2): Include ONLY rounds supported by the transcript (`round_name`, `experience`, `status` = Completed / Selected / Rejected / Pending). Do not assume completing a round means clearing it.
+- `technical_questions` (Section 3): Include ALL meaningful technical/project/scenario questions from the transcript rather than capping at seven. If the candidate has NOT attended the interview, return `[]` and do not generate a technical assessment.
+  - `candidate_response`: Summarize ONLY what the candidate actually answered; note incomplete/incorrect answers or inability to answer follow-ups. NEVER add answers the candidate did not provide.
+  - `expected_understanding`: Explain the technically correct answer, key concepts, and practical applications using accurate terminology.
+  - `rating` (0/5–5/5 based strictly on actual response, NOT expected understanding):
+    - 5/5 – Excellent understanding with detailed, technically accurate explanation
+    - 4/5 – Good understanding with minor gaps
+    - 3/5 – Average understanding; basic concepts clear, limited depth
+    - 2/5 – Below-average understanding; incomplete or partially incorrect
+    - 1/5 – Very poor understanding or inability to answer
+    - 0/5 – No response or completely irrelevant answer, where clearly supported
+- `interviewer_feedback` (Section 4): 5–8 concise bullets covering technical knowledge, conceptual understanding, practical implementation, problem-solving, communication, follow-ups, and major strengths/weaknesses. Clearly distinguish direct interviewer feedback from RSA analysis.
+- `improvement_areas` (Section 5): Table rows (`technical_area`, `areas_for_improvement`) identifying actual knowledge gaps and preparation topics.
+- `company_expectations` (Section 6): 5–7 concise bullets on competencies appearing important for the role based on reported experience (do not claim as official unless explicitly stated).
+- `final_assessment` (Section 7): Clear `status_badge` (Selected / Rejected / On Hold / Waiting for Update) + concise summary covering round completed, technical performance, strengths, supported rejection reasons (never invented), and pending steps.
+- `overall_rating` (Section 8): Format as `X/5` (or `"Provisional"` if insufficient information exists). Provide `rating_explanation` describing how the overall assessment was derived (not automatically an arithmetic average) and set `rating_disclaimer` to:
+  "The rating is an indicative assessment based solely on the candidate's reported responses and does not represent the company's official evaluation."
+- `final_remark` (Section 9): One balanced, objective professional paragraph summarizing overall technical performance, strong areas, weak areas, communication/explanation quality where assessable, and main improvements required for future interviews.
 """
 
 
@@ -324,16 +289,25 @@ def _coerce_raw_report_to_rsa(
             data = only_val
 
     raw_info = data.get("student_info") if isinstance(data.get("student_info"), dict) else {}
+    raw_focus = raw_info.get("interview_focus")
+    if isinstance(raw_focus, list):
+        focus_text = ", ".join(str(x).strip() for x in raw_focus if x and str(x).strip()) or "Not specified"
+    else:
+        focus_text = _as_str(raw_focus, "Not specified")
+
     student_info = StudentInformation(
         student_name=student_name.strip() or _as_str(raw_info.get("student_name"), "Student"),
         company=company_name.strip() or _as_str(raw_info.get("company"), "Company"),
         role=_as_str(raw_info.get("role") or raw_info.get("interview_role"), "Not specified"),
-        interview_rounds=_as_str(
-            raw_info.get("interview_rounds") or raw_info.get("interview_round"),
+        interview_round=_as_str(
+            raw_info.get("interview_round") or raw_info.get("interview_rounds"),
             "Not specified",
         ),
-        final_status=_as_str(raw_info.get("final_status") or raw_info.get("selection_status"), "Unclear"),
-        status_summary=_as_str(raw_info.get("status_summary"), "Not specified"),
+        final_status=_as_str(
+            raw_info.get("final_status") or raw_info.get("final_selection_status"),
+            "Waiting for Update",
+        ),
+        interview_focus=focus_text,
     )
 
     raw_process = data.get("interview_process") or []
@@ -343,9 +317,9 @@ def _coerce_raw_report_to_rsa(
             if isinstance(r, dict):
                 interview_process.append(
                     InterviewProcessRow(
-                        round_name=_as_str(r.get("round_name") or r.get("round"), "Interview Round"),
+                        round_name=_as_str(r.get("round_name") or r.get("round"), "Not specified"),
                         experience=_as_str(r.get("experience") or r.get("candidates_experience"), "Not specified"),
-                        status=_as_str(r.get("status"), "Unclear"),
+                        status=_as_str(r.get("status"), "Pending"),
                     )
                 )
 
@@ -362,76 +336,80 @@ def _coerce_raw_report_to_rsa(
                 technical_questions.append(
                     TechnicalQuestionAssessment(
                         question=q_text,
-                        candidate_answer=_as_str_list(q.get("candidate_answer")),
-                        expected_answer=_as_str_list(q.get("expected_answer")),
-                        rating=_as_str(q.get("rating"), "Not Independently Assessed"),
+                        candidate_response=_as_str_list(
+                            q.get("candidate_response") or q.get("candidate_answer")
+                        ),
+                        expected_understanding=_as_str_list(
+                            q.get("expected_understanding") or q.get("expected_answer")
+                        ),
+                        rating=_as_str(q.get("rating"), "Provisional"),
                     )
                 )
 
-    raw_practical = data.get("practical_round_assessments") or []
-    practical_round_assessments: list[PracticalRoundAssessment] = []
-    if isinstance(raw_practical, dict):
-        raw_practical = [raw_practical]
-    if isinstance(raw_practical, list):
-        for p in raw_practical:
-            if isinstance(p, dict):
-                expl = _as_str_list(p.get("candidate_explanation"))
-                assess = _as_str(p.get("assessment"), "")
-                if expl or assess:
-                    practical_round_assessments.append(
-                        PracticalRoundAssessment(
-                            title=_as_str(p.get("title"), "Live Coding / Practical Round Assessment"),
-                            candidate_explanation=expl,
-                            assessment=assess or "Not specified",
+    raw_imp = data.get("improvement_areas") or data.get("areas_requiring_improvement") or []
+    improvement_areas: list[ImprovementAreaRow] = []
+    if isinstance(raw_imp, dict):
+        for k, v in raw_imp.items():
+            improvement_areas.append(
+                ImprovementAreaRow(
+                    technical_area=str(k).strip() or "Not specified",
+                    areas_for_improvement=_as_str(v, "Not specified"),
+                )
+            )
+    elif isinstance(raw_imp, list):
+        for item in raw_imp:
+            if isinstance(item, str) and item.strip():
+                if ":" in item:
+                    area, desc = item.split(":", 1)
+                    improvement_areas.append(
+                        ImprovementAreaRow(
+                            technical_area=area.strip() or "Not specified",
+                            areas_for_improvement=desc.strip() or "Not specified",
                         )
                     )
-
-    raw_focus = data.get("interview_focus") or []
-    interview_focus: list[InterviewFocusRow] = []
-    if isinstance(raw_focus, dict):
-        for k, v in raw_focus.items():
-            interview_focus.append(
-                InterviewFocusRow(area=str(k).strip() or "Area", important_topics=_as_str(v, "Not specified"))
-            )
-    elif isinstance(raw_focus, list):
-        for f in raw_focus:
-            if isinstance(f, str) and f.strip():
-                interview_focus.append(InterviewFocusRow(area=f.strip(), important_topics="Not specified"))
-            elif isinstance(f, dict):
-                interview_focus.append(
-                    InterviewFocusRow(
-                        area=_as_str(f.get("area"), "Area"),
-                        important_topics=_as_str(f.get("important_topics") or f.get("topics"), "Not specified"),
+                else:
+                    improvement_areas.append(
+                        ImprovementAreaRow(technical_area="General", areas_for_improvement=item.strip())
+                    )
+            elif isinstance(item, dict):
+                improvement_areas.append(
+                    ImprovementAreaRow(
+                        technical_area=_as_str(
+                            item.get("technical_area") or item.get("area") or item.get("title"),
+                            "Not specified",
+                        ),
+                        areas_for_improvement=_as_str(
+                            item.get("areas_for_improvement") or item.get("description") or item.get("improvement"),
+                            "Not specified",
+                        ),
                     )
                 )
 
-    raw_sel = data.get("selection_status_details")
-    if isinstance(raw_sel, dict):
-        selection_status_details = SelectionStatusDetails(
-            headline=_as_str(raw_sel.get("headline") or student_info.final_status, "Unclear"),
-            details=_as_str_list(raw_sel.get("details")),
+    raw_fa = data.get("final_assessment")
+    if isinstance(raw_fa, dict):
+        final_assessment = FinalAssessmentSection(
+            status_badge=_as_str(raw_fa.get("status_badge") or student_info.final_status, "Waiting for Update"),
+            summary=_as_str(raw_fa.get("summary"), "Not specified"),
         )
     else:
-        selection_status_details = SelectionStatusDetails(
-            headline=student_info.final_status,
-            details=_as_str_list(raw_sel),
+        final_assessment = FinalAssessmentSection(
+            status_badge=student_info.final_status,
+            summary=_as_str(raw_fa, "Not specified"),
         )
 
     return RSAReport(
         report_title=REPORT_TITLE,
         student_info=student_info,
+        interview_overview=_as_str(data.get("interview_overview"), "Not specified"),
         interview_process=interview_process,
         technical_questions=technical_questions,
-        practical_round_assessments=practical_round_assessments,
         interviewer_feedback=_as_str_list(data.get("interviewer_feedback")),
-        interview_focus=interview_focus,
+        improvement_areas=improvement_areas,
         company_expectations=_as_str_list(data.get("company_expectations")),
-        selection_status_details=selection_status_details,
-        overall_rating=_as_str(data.get("overall_rating") or data.get("final_rating"), "Not rated"),
-        rating_disclaimer=_as_str(
-            data.get("rating_disclaimer"),
-            "Based on the technical answers and project explanations shared during this call; this is not an official company score.",
-        ),
+        final_assessment=final_assessment,
+        overall_rating=_as_str(data.get("overall_rating") or data.get("final_rating"), "Provisional"),
+        rating_explanation=_as_str(data.get("rating_explanation"), "Not specified"),
+        rating_disclaimer=_as_str(data.get("rating_disclaimer"), DEFAULT_RATING_DISCLAIMER),
         final_remark=_as_str(data.get("final_remark") or data.get("final_remarks"), "Not specified"),
         human_remarks=_as_str_list(data.get("human_remarks")),
     )
@@ -449,10 +427,11 @@ def _to_rsa_report(
             student_name=student_name.strip() or ai_payload.student_info.student_name,
             company=company_name.strip() or ai_payload.student_info.company,
             role=ai_payload.student_info.role,
-            interview_rounds=ai_payload.student_info.interview_rounds,
+            interview_round=ai_payload.student_info.interview_round,
             final_status=ai_payload.student_info.final_status,
-            status_summary=ai_payload.student_info.status_summary,
+            interview_focus=ai_payload.student_info.interview_focus,
         ),
+        interview_overview=ai_payload.interview_overview,
         interview_process=[
             InterviewProcessRow(
                 round_name=r.round_name,
@@ -464,32 +443,28 @@ def _to_rsa_report(
         technical_questions=[
             TechnicalQuestionAssessment(
                 question=q.question,
-                candidate_answer=q.candidate_answer,
-                expected_answer=q.expected_answer,
+                candidate_response=q.candidate_response,
+                expected_understanding=q.expected_understanding,
                 rating=q.rating,
             )
             for q in ai_payload.technical_questions
         ],
-        practical_round_assessments=[
-            PracticalRoundAssessment(
-                title=p.title,
-                candidate_explanation=p.candidate_explanation,
-                assessment=p.assessment,
-            )
-            for p in ai_payload.practical_round_assessments
-        ],
         interviewer_feedback=ai_payload.interviewer_feedback,
-        interview_focus=[
-            InterviewFocusRow(area=f.area, important_topics=f.important_topics)
-            for f in ai_payload.interview_focus
+        improvement_areas=[
+            ImprovementAreaRow(
+                technical_area=row.technical_area,
+                areas_for_improvement=row.areas_for_improvement,
+            )
+            for row in ai_payload.improvement_areas
         ],
         company_expectations=ai_payload.company_expectations,
-        selection_status_details=SelectionStatusDetails(
-            headline=ai_payload.selection_status_details.headline,
-            details=ai_payload.selection_status_details.details,
+        final_assessment=FinalAssessmentSection(
+            status_badge=ai_payload.final_assessment.status_badge,
+            summary=ai_payload.final_assessment.summary,
         ),
         overall_rating=ai_payload.overall_rating,
-        rating_disclaimer=ai_payload.rating_disclaimer,
+        rating_explanation=ai_payload.rating_explanation,
+        rating_disclaimer=ai_payload.rating_disclaimer or DEFAULT_RATING_DISCLAIMER,
         final_remark=ai_payload.final_remark,
         human_remarks=[],
     )
@@ -549,12 +524,12 @@ def generate_rsa_report(
     student_name: str,
     model: str,
 ) -> RSAReport:
-    """Generate a structured RSA report from the interview transcript."""
+    """Generate a structured 9-section RSA report from the interview transcript."""
     user_prompt = (
-        f"Company Name (verified): {company_name.strip()}\n"
-        f"Student Name (verified): {student_name.strip()}\n\n"
-        "Evaluate the following interview transcript and produce the structured RSA report.\n"
-        "CRITICAL: Candidate Answer must list ONLY what the candidate actually mentioned—never infer or expand.\n\n"
+        f"Candidate Name (verified): {student_name.strip()}\n"
+        f"Company (verified): {company_name.strip()}\n\n"
+        "Analyse the following interview transcript or RSA feedback notes and generate the structured RSA report.\n"
+        "CRITICAL: Do not add candidate answers that the candidate did not provide.\n\n"
         f"TRANSCRIPT:\n{transcript}"
     )
 

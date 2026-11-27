@@ -8,12 +8,12 @@ import httpx
 from openai import BadRequestError
 
 from app.main import app, get_openai_client_dep
+from app.schemas import DEFAULT_RATING_DISCLAIMER
 from app.services.openai_service import (
     AIReportSchema,
-    _AIInterviewFocusRow,
+    _AIFinalAssessmentSection,
+    _AIImprovementAreaRow,
     _AIInterviewProcessRow,
-    _AIPracticalRoundAssessment,
-    _AISelectionStatusDetails,
     _AIStudentInformation,
     _AITechnicalQuestionAssessment,
     _coerce_raw_report_to_rsa,
@@ -21,47 +21,56 @@ from app.services.openai_service import (
 )
 
 
-def _build_fake_ai_schema(student_name: str = "Sohil", company: str = "Brainwave World") -> AIReportSchema:
+def _build_fake_ai_schema(student_name: str = "Sohil", company: str = "Nextware") -> AIReportSchema:
     return AIReportSchema(
         student_info=_AIStudentInformation(
             student_name=student_name,
             company=company,
-            role="Full Stack Developer (MERN-focused)",
-            interview_rounds="Screening Round, Technical Round 1, Live Coding Round",
-            final_status="Awaiting Update",
-            status_summary="Cleared screening and TR1; completed live coding round and awaiting managerial round.",
+            role="Full Stack Developer",
+            interview_round="Technical Round 1",
+            final_status="Waiting for Update",
+            interview_focus="React, Context API, Node.js",
         ),
+        interview_overview=f"{student_name} attended Technical Round 1 at {company} for Full Stack Developer.",
         interview_process=[
-            _AIInterviewProcessRow(round_name="Technical Round 1", experience="Projects & React", status="Cleared"),
-            _AIInterviewProcessRow(round_name="Live Coding Round", experience="GitHub CSS task", status="Completed"),
+            _AIInterviewProcessRow(round_name="Technical Round 1", experience="Projects & React", status="Completed"),
         ],
         technical_questions=[
             _AITechnicalQuestionAssessment(
                 question="What is Context API in React?",
-                candidate_answer=["Mentioned createContext, Provider, and useContext."],
-                expected_answer=["Share state across components without prop drilling."],
-                rating="4.5/5",
+                candidate_response=["Mentioned createContext, Provider, and useContext."],
+                expected_understanding=["Share state across components without prop drilling using Context API."],
+                rating="4/5",
             )
         ],
-        practical_round_assessments=[
-            _AIPracticalRoundAssessment(
-                title="Live Coding Round Assessment",
-                candidate_explanation=["Modified CSS in a shared GitHub repo."],
-                assessment="Tested repository setup and practical frontend changes.",
+        interviewer_feedback=[
+            "Good understanding of React fundamentals.",
+            "Explained Context API components clearly.",
+            "RSA analysis notes limited hands-on cloud depth.",
+            "Clear communication during follow-up.",
+            "Needs practical deployment examples.",
+        ],
+        improvement_areas=[
+            _AIImprovementAreaRow(
+                technical_area="Cloud & DevOps",
+                areas_for_improvement="Docker containerization and cloud deployment pipelines",
             )
         ],
-        interviewer_feedback=["Strong explanation of Context API."],
-        interview_focus=[
-            _AIInterviewFocusRow(area="React", important_topics="Context API, useContext"),
+        company_expectations=[
+            "Strong React and MERN stack fundamentals.",
+            "Practical project ownership.",
+            "Ability to explain state management choices.",
+            "Basic deployment familiarity.",
+            "Clear technical communication.",
         ],
-        company_expectations=["Strong understanding of resume projects."],
-        selection_status_details=_AISelectionStatusDetails(
-            headline="Awaiting Managerial Round Update",
-            details=["Completed live coding round."],
+        final_assessment=_AIFinalAssessmentSection(
+            status_badge="Waiting for Update",
+            summary=f"{student_name} completed Technical Round 1 and is awaiting final evaluation.",
         ),
-        overall_rating="4.0/5",
-        rating_disclaimer="Based on the technical answers and project explanation available in this analysis call, not an official company score.",
-        final_remark="Good MERN stack knowledge; needs more hands-on DevOps practice.",
+        overall_rating="4/5",
+        rating_explanation="Based on solid React answers balanced against limited DevOps exposure.",
+        rating_disclaimer=DEFAULT_RATING_DISCLAIMER,
+        final_remark=f"{student_name} showed solid React fundamentals and clear communication while needing deeper DevOps hands-on practice.",
     )
 
 
@@ -72,7 +81,7 @@ class _FakeTranscriptions:
     def create(self, model: str, file, response_format: str = "text"):
         if self.should_fail:
             raise RuntimeError("Simulated transcription failure")
-        return "Candidate Sohil explained Context API and SkillSwap at Brainwave World. Awaiting managerial round."
+        return "Candidate Sohil explained Context API at Nextware. Result is pending."
 
 
 class _FakeAudio:
@@ -135,15 +144,15 @@ def test_process_endpoint_and_temp_cleanup():
     try:
         resp = client.post(
             "/api/process",
-            data={"company_name": "Brainwave World", "student_name": "Sohil"},
+            data={"company_name": "Nextware", "student_name": "Sohil"},
             files={"audio": ("sohil_call.mp3", BytesIO(b"ID3dummy-audio-content"), "audio/mpeg")},
         )
         assert resp.status_code == 200
         body = resp.json()
-        assert "Brainwave World" in body["transcript"]
+        assert "Nextware" in body["transcript"]
         assert body["report"]["student_info"]["student_name"] == "Sohil"
-        assert body["report"]["student_info"]["final_status"] == "Awaiting Update"
-        assert body["report"]["overall_rating"] == "4.0/5"
+        assert body["report"]["student_info"]["final_status"] == "Waiting for Update"
+        assert body["report"]["overall_rating"] == "4/5"
 
         after_files = set(tmp_dir.glob("rsa_audio_*"))
         assert after_files == before_files
@@ -161,7 +170,7 @@ def test_process_endpoint_cleans_temp_file_on_error():
     try:
         resp = client.post(
             "/api/process",
-            data={"company_name": "Brainwave World", "student_name": "Sohil"},
+            data={"company_name": "Nextware", "student_name": "Sohil"},
             files={"audio": ("sohil_call.wav", BytesIO(b"RIFFdummy"), "audio/wav")},
         )
         assert resp.status_code == 500
@@ -178,25 +187,25 @@ def test_export_student_and_master_endpoints():
     try:
         proc = client.post(
             "/api/process",
-            data={"company_name": "Brainwave World", "student_name": "Sohil"},
+            data={"company_name": "Nextware", "student_name": "Sohil"},
             files={"audio": ("sohil.ogg", BytesIO(b"OggSdummy"), "audio/ogg")},
         )
         report = proc.json()["report"]
 
         student_docx = client.post(
             "/api/export/student",
-            json={"company_name": "Brainwave World", "report": report},
+            json={"company_name": "Nextware", "report": report},
         )
         assert student_docx.status_code == 200
-        assert "Brainwave_World_Sohil_RSA.docx" in student_docx.headers["content-disposition"]
+        assert "Nextware_Sohil_RSA.docx" in student_docx.headers["content-disposition"]
         assert student_docx.content[:2] == b"PK"
 
         master_docx = client.post(
             "/api/export/master",
-            json={"company_name": "Brainwave World", "reports": [report]},
+            json={"company_name": "Nextware", "reports": [report]},
         )
         assert master_docx.status_code == 200
-        assert "Brainwave_World_RSA_Master_Report.docx" in master_docx.headers["content-disposition"]
+        assert "Nextware_RSA_Master_Report.docx" in master_docx.headers["content-disposition"]
         assert master_docx.content[:2] == b"PK"
     finally:
         app.dependency_overrides.clear()
@@ -209,7 +218,7 @@ def test_process_rejects_invalid_audio_format():
     try:
         resp = client.post(
             "/api/process",
-            data={"company_name": "Brainwave World", "student_name": "Sohil"},
+            data={"company_name": "Nextware", "student_name": "Sohil"},
             files={"audio": ("resume.pdf", BytesIO(b"%PDF-1.4"), "application/pdf")},
         )
         assert resp.status_code == 400
@@ -222,7 +231,7 @@ def test_export_master_requires_at_least_one_report():
     client = TestClient(app)
     resp = client.post(
         "/api/export/master",
-        json={"company_name": "Brainwave World", "reports": []},
+        json={"company_name": "Nextware", "reports": []},
     )
     assert resp.status_code == 422
 
@@ -238,7 +247,7 @@ def test_process_returns_503_when_ai_key_missing(monkeypatch):
     try:
         resp = client.post(
             "/api/process",
-            data={"company_name": "Brainwave World", "student_name": "Sohil"},
+            data={"company_name": "Nextware", "student_name": "Sohil"},
             files={"audio": ("call.mp3", BytesIO(b"ID3audio"), "audio/mpeg")},
         )
         assert resp.status_code == 503
@@ -248,7 +257,7 @@ def test_process_returns_503_when_ai_key_missing(monkeypatch):
 
 
 def test_groq_json_object_fallback_when_json_schema_unsupported():
-    sample_json = _build_fake_ai_schema(student_name="Akash", company="Brainwave World").model_dump_json()
+    sample_json = _build_fake_ai_schema(student_name="Akash", company="Nextware").model_dump_json()
 
     class _FallbackBetaCompletions:
         def parse(self, **kwargs):
@@ -274,13 +283,13 @@ def test_groq_json_object_fallback_when_json_schema_unsupported():
 
     report = generate_rsa_report(
         client=client,
-        transcript="Akash attended Brainwave World TR1.",
-        company_name="Brainwave World",
+        transcript="Akash attended Nextware TR1.",
+        company_name="Nextware",
         student_name="Akash",
         model="llama-3.3-70b-versatile",
     )
     assert report.student_info.student_name == "Akash"
-    assert report.student_info.final_status == "Awaiting Update"
+    assert report.student_info.final_status == "Waiting for Update"
 
 
 def test_coercion_handles_markdown_fences_nulls_and_variant_types():
@@ -289,42 +298,42 @@ def test_coercion_handles_markdown_fences_nulls_and_variant_types():
       "rsa_report": {
         "student_info": {
           "student_name": "Sohil",
-          "company": "Brainwave World",
+          "company": "Nextware",
           "role": null,
-          "interview_rounds": "Screening, TR1",
-          "final_status": "Awaiting Update",
-          "status_summary": ["Cleared screening and TR1.", "Awaiting managerial round."]
+          "interview_round": "TR1",
+          "final_status": "Waiting for Update",
+          "interview_focus": ["React", "Context API"]
         },
+        "interview_overview": ["Attended TR1.", "Awaiting update."],
         "interview_process": [
-          {"round": "Initial Screening", "experience": "Resume check", "status": "Cleared"}
+          {"round": "TR1", "experience": "React questions", "status": "Completed"}
         ],
         "technical_questions": [
           {
             "question": "Explain Context API.",
             "candidate_answer": "Mentioned createContext and Provider.",
             "expected_answer": null,
-            "rating": 4.5
+            "rating": 4
           }
         ],
-        "practical_round_assessments": null,
         "interviewer_feedback": "Good React basics",
-        "interview_focus": {"React": "Context API, useContext", "MERN": "MongoDB, Express"},
-        "company_expectations": "Strong project ownership",
-        "selection_status_details": "Cleared TR1\\nAwaiting Managerial Round",
+        "improvement_areas": {"Cloud & DevOps": "Docker basics"},
+        "company_expectations": "Strong React skills",
+        "final_assessment": "Waiting for final review.",
         "overall_rating": 4,
+        "rating_explanation": "Derived from React proficiency.",
         "rating_disclaimer": null,
-        "final_remark": "Strong MERN knowledge.",
-        "human_remarks": "Good Communication"
+        "final_remark": "Solid React knowledge."
       }
     }
     ```"""
 
-    report = _coerce_raw_report_to_rsa(messy_json, company_name="Brainwave World", student_name="Sohil")
+    report = _coerce_raw_report_to_rsa(messy_json, company_name="Nextware", student_name="Sohil")
     assert report.student_info.role == "Not specified"
-    assert report.technical_questions[0].rating == "4.5/5"
-    assert report.overall_rating == "4.0/5"
-    assert len(report.interview_focus) == 2
-    assert report.human_remarks == ["Good Communication"]
+    assert report.student_info.interview_focus == "React, Context API"
+    assert report.technical_questions[0].rating == "4/5"
+    assert report.overall_rating == "4/5"
+    assert report.improvement_areas[0].technical_area == "Cloud & DevOps"
 
 
 def test_spa_static_serving_mode(tmp_path, monkeypatch):

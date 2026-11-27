@@ -13,10 +13,11 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
+import { getStatusBadgeStyle } from "../utils/format";
 
-const STATUS_PRESETS = ["Selected", "Rejected", "Awaiting Update", "Unclear"];
-const QUESTION_RATINGS = ["Not Independently Assessed", "1/5", "2/5", "2.5/5", "3/5", "3.5/5", "4/5", "4.5/5", "5/5"];
-const FINAL_RATINGS = ["Not rated", "2.5/5", "3.0/5", "3.5/5", "4.0/5", "4.5/5", "5.0/5"];
+const STATUS_PRESETS = ["Selected", "Rejected", "On Hold", "Waiting for Update", "Not specified"];
+const QUESTION_RATINGS = ["Provisional", "0/5", "1/5", "2/5", "3/5", "4/5", "5/5"];
+const OVERALL_RATINGS = ["Provisional", "1/5", "2/5", "2.5/5", "3/5", "3.5/5", "4/5", "4.5/5", "5/5"];
 
 function FieldLabel({ children, htmlFor }) {
   return (
@@ -52,11 +53,10 @@ export default function ReportEditor({
   const info = report.student_info || {};
   const interviewProcess = report.interview_process || [];
   const questions = report.technical_questions || [];
-  const practicalRounds = report.practical_round_assessments || [];
   const feedbackList = report.interviewer_feedback || [];
-  const focusList = report.interview_focus || [];
+  const improvementAreas = report.improvement_areas || [];
   const expectations = report.company_expectations || [];
-  const selDetails = report.selection_status_details || { headline: "", details: [] };
+  const finalAssessment = report.final_assessment || { status_badge: "", summary: "" };
   const humanRemarks = report.human_remarks || [];
 
   const updateStudentInfo = (field, value) => {
@@ -108,7 +108,7 @@ export default function ReportEditor({
               {report.report_title}
             </h2>
             <p className="text-xs sm:text-sm text-[#6C7AA7] mt-0.5">
-              Review and edit every section below, add Human Remarks if needed, then export or approve to the master report.
+              Review and edit all 9 sections below before exporting or adding to the company master report.
             </p>
           </div>
 
@@ -167,16 +167,25 @@ export default function ReportEditor({
             />
           </div>
           <div>
-            <FieldLabel>Interview Rounds</FieldLabel>
+            <FieldLabel>Interview Round</FieldLabel>
             <input
               type="text"
-              value={info.interview_rounds || ""}
-              onChange={(e) => updateStudentInfo("interview_rounds", e.target.value)}
+              value={info.interview_round || ""}
+              onChange={(e) => updateStudentInfo("interview_round", e.target.value)}
               className={inputClass}
             />
           </div>
-          <div className="sm:col-span-2">
-            <FieldLabel>Selection Status</FieldLabel>
+          <div>
+            <FieldLabel>Interview Focus</FieldLabel>
+            <input
+              type="text"
+              value={info.interview_focus || ""}
+              onChange={(e) => updateStudentInfo("interview_focus", e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <FieldLabel>Final Selection Status</FieldLabel>
             <input
               type="text"
               value={info.final_status || ""}
@@ -201,29 +210,32 @@ export default function ReportEditor({
             </div>
           </div>
         </div>
-
-        <div>
-          <FieldLabel>Status Summary</FieldLabel>
-          <textarea
-            rows={3}
-            value={info.status_summary || ""}
-            onChange={(e) => updateStudentInfo("status_summary", e.target.value)}
-            className={textareaClass}
-          />
-        </div>
       </section>
 
-      {/* Interview Process Table */}
+      {/* 1. Interview Overview */}
+      <section className="bg-white rounded-2xl border border-[#E2E6F0] shadow-card p-5 sm:p-6">
+        <h3 className="font-display text-base font-bold text-[#303E6C] mb-3">
+          1. Interview Overview
+        </h3>
+        <textarea
+          rows={4}
+          value={report.interview_overview || ""}
+          onChange={(e) => onChange({ ...report, interview_overview: e.target.value })}
+          className={textareaClass}
+        />
+      </section>
+
+      {/* 2. Interview Process */}
       <section className="bg-white rounded-2xl border border-[#E2E6F0] shadow-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-base font-bold text-[#303E6C]">Interview Process</h3>
+          <h3 className="font-display text-base font-bold text-[#303E6C]">2. Interview Process</h3>
           <button
             type="button"
             onClick={() =>
               addListItem("interview_process", {
                 round_name: "New Round",
                 experience: "",
-                status: "Unclear",
+                status: "Pending",
               })
             }
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#D4DCEB] bg-[#FAFBFD] hover:bg-[#EEF1F8] text-xs font-semibold text-[#303E6C]"
@@ -233,55 +245,59 @@ export default function ReportEditor({
           </button>
         </div>
 
-        {interviewProcess.map((row, idx) => (
-          <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center rounded-xl border border-[#E2E6F0] bg-[#FAFBFD] p-3">
-            <input
-              type="text"
-              value={row.round_name || ""}
-              onChange={(e) => updateObjectListItem("interview_process", idx, "round_name", e.target.value)}
-              placeholder="Round"
-              className="sm:col-span-3 px-3 py-2 rounded-xl border border-[#D4DCEB] bg-white text-sm"
-            />
-            <input
-              type="text"
-              value={row.experience || ""}
-              onChange={(e) => updateObjectListItem("interview_process", idx, "experience", e.target.value)}
-              placeholder="Candidate's Experience"
-              className="sm:col-span-6 px-3 py-2 rounded-xl border border-[#D4DCEB] bg-white text-sm"
-            />
-            <input
-              type="text"
-              value={row.status || ""}
-              onChange={(e) => updateObjectListItem("interview_process", idx, "status", e.target.value)}
-              placeholder="Status"
-              className="sm:col-span-2 px-3 py-2 rounded-xl border border-[#D4DCEB] bg-white text-sm"
-            />
-            <button
-              type="button"
-              onClick={() => removeListItem("interview_process", idx)}
-              className="sm:col-span-1 p-2 text-rose-500 hover:text-rose-700 justify-self-start sm:justify-self-center"
-              aria-label="Remove round"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
+        {interviewProcess.length === 0 ? (
+          <p className="text-sm text-[#6C7AA7] italic">No interview rounds listed.</p>
+        ) : (
+          interviewProcess.map((row, idx) => (
+            <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center rounded-xl border border-[#E2E6F0] bg-[#FAFBFD] p-3">
+              <input
+                type="text"
+                value={row.round_name || ""}
+                onChange={(e) => updateObjectListItem("interview_process", idx, "round_name", e.target.value)}
+                placeholder="Round"
+                className="sm:col-span-3 px-3 py-2 rounded-xl border border-[#D4DCEB] bg-white text-sm"
+              />
+              <input
+                type="text"
+                value={row.experience || ""}
+                onChange={(e) => updateObjectListItem("interview_process", idx, "experience", e.target.value)}
+                placeholder="Candidate's Experience"
+                className="sm:col-span-6 px-3 py-2 rounded-xl border border-[#D4DCEB] bg-white text-sm"
+              />
+              <input
+                type="text"
+                value={row.status || ""}
+                onChange={(e) => updateObjectListItem("interview_process", idx, "status", e.target.value)}
+                placeholder="Status (Completed/Selected/Rejected/Pending)"
+                className="sm:col-span-2 px-3 py-2 rounded-xl border border-[#D4DCEB] bg-white text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => removeListItem("interview_process", idx)}
+                className="sm:col-span-1 p-2 text-rose-500 hover:text-rose-700 justify-self-start sm:justify-self-center"
+                aria-label="Remove round"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ))
+        )}
       </section>
 
-      {/* Technical Questions and Candidate Assessment */}
+      {/* 3. Technical Questions and Candidate Assessment */}
       <section className="bg-white rounded-2xl border border-[#E2E6F0] shadow-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-display text-base font-bold text-[#303E6C]">
-            Technical Questions and Candidate Assessment
+            3. Technical Questions and Candidate Assessment ({questions.length})
           </h3>
           <button
             type="button"
             onClick={() =>
               addListItem("technical_questions", {
                 question: "New interview question",
-                candidate_answer: [],
-                expected_answer: [],
-                rating: "Not Independently Assessed",
+                candidate_response: [],
+                expected_understanding: [],
+                rating: "Provisional",
               })
             }
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#D4DCEB] bg-[#FAFBFD] hover:bg-[#EEF1F8] text-xs font-semibold text-[#303E6C]"
@@ -292,7 +308,7 @@ export default function ReportEditor({
         </div>
 
         {questions.length === 0 ? (
-          <p className="text-sm text-[#6C7AA7] italic">No technical questions extracted.</p>
+          <p className="text-sm text-[#6C7AA7] italic">No technical assessment questions extracted.</p>
         ) : (
           <div className="space-y-4">
             {questions.map((qa, idx) => (
@@ -312,7 +328,7 @@ export default function ReportEditor({
                 </div>
 
                 <div>
-                  <FieldLabel>Exact Question Asked</FieldLabel>
+                  <FieldLabel>Interview Question</FieldLabel>
                   <input
                     type="text"
                     value={qa.question || ""}
@@ -323,15 +339,15 @@ export default function ReportEditor({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <FieldLabel>Candidate Answer (actual statements, one per line)</FieldLabel>
+                    <FieldLabel>Candidate&apos;s Response (actual statements, one per line)</FieldLabel>
                     <textarea
                       rows={4}
-                      value={(qa.candidate_answer || []).join("\n")}
+                      value={(qa.candidate_response || []).join("\n")}
                       onChange={(e) =>
                         updateObjectListItem(
                           "technical_questions",
                           idx,
-                          "candidate_answer",
+                          "candidate_response",
                           e.target.value.split("\n")
                         )
                       }
@@ -339,15 +355,15 @@ export default function ReportEditor({
                     />
                   </div>
                   <div>
-                    <FieldLabel>Expected Answer (ideal points, one per line)</FieldLabel>
+                    <FieldLabel>Expected Understanding (ideal points, one per line)</FieldLabel>
                     <textarea
                       rows={4}
-                      value={(qa.expected_answer || []).join("\n")}
+                      value={(qa.expected_understanding || []).join("\n")}
                       onChange={(e) =>
                         updateObjectListItem(
                           "technical_questions",
                           idx,
-                          "expected_answer",
+                          "expected_understanding",
                           e.target.value.split("\n")
                         )
                       }
@@ -377,7 +393,7 @@ export default function ReportEditor({
                               : "bg-white text-[#596589] border-[#DDE3F0]"
                           }`}
                         >
-                          {opt === "Not Independently Assessed" ? "Unassessed" : opt}
+                          {opt}
                         </button>
                       ))}
                     </div>
@@ -389,90 +405,13 @@ export default function ReportEditor({
         )}
       </section>
 
-      {/* Practical / Live Coding Round Assessments */}
-      <section className="bg-white rounded-2xl border border-[#E2E6F0] shadow-card p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-base font-bold text-[#303E6C]">
-            Live Coding / Practical Round Assessment
-          </h3>
-          <button
-            type="button"
-            onClick={() =>
-              addListItem("practical_round_assessments", {
-                title: "Live Coding Round Assessment",
-                candidate_explanation: [],
-                assessment: "",
-              })
-            }
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#D4DCEB] bg-[#FAFBFD] hover:bg-[#EEF1F8] text-xs font-semibold text-[#303E6C]"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Practical Round</span>
-          </button>
-        </div>
-
-        {practicalRounds.length === 0 ? (
-          <p className="text-sm text-[#6C7AA7] italic">
-            No separate live coding or practical task round recorded.
-          </p>
-        ) : (
-          practicalRounds.map((prac, idx) => (
-            <div key={idx} className="rounded-xl border border-[#E2E6F0] bg-[#FAFBFD] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <input
-                  type="text"
-                  value={prac.title || ""}
-                  onChange={(e) =>
-                    updateObjectListItem("practical_round_assessments", idx, "title", e.target.value)
-                  }
-                  className={inputClass}
-                />
-                <button
-                  type="button"
-                  onClick={() => removeListItem("practical_round_assessments", idx)}
-                  className="p-2 text-rose-500 hover:text-rose-700"
-                  aria-label="Remove practical round"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-              <div>
-                <FieldLabel>Candidate&apos;s Explanation (one point per line)</FieldLabel>
-                <textarea
-                  rows={4}
-                  value={(prac.candidate_explanation || []).join("\n")}
-                  onChange={(e) =>
-                    updateObjectListItem(
-                      "practical_round_assessments",
-                      idx,
-                      "candidate_explanation",
-                      e.target.value.split("\n")
-                    )
-                  }
-                  className={textareaClass}
-                />
-              </div>
-              <div>
-                <FieldLabel>Assessment</FieldLabel>
-                <textarea
-                  rows={2}
-                  value={prac.assessment || ""}
-                  onChange={(e) =>
-                    updateObjectListItem("practical_round_assessments", idx, "assessment", e.target.value)
-                  }
-                  className={textareaClass}
-                />
-              </div>
-            </div>
-          ))
-        )}
-      </section>
-
-      {/* Interviewer Feedback & Interview Focus */}
+      {/* 4. Interviewer Feedback & 5. Key Areas Requiring Improvement */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <section className="bg-white rounded-2xl border border-[#E2E6F0] shadow-card p-5 sm:p-6 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-base font-bold text-[#303E6C]">Interviewer Feedback</h3>
+            <h3 className="font-display text-base font-bold text-[#303E6C]">
+              4. Interviewer Feedback
+            </h3>
             <button
               type="button"
               onClick={() => addListItem("interviewer_feedback", "")}
@@ -504,39 +443,45 @@ export default function ReportEditor({
 
         <section className="bg-white rounded-2xl border border-[#E2E6F0] shadow-card p-5 sm:p-6 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-base font-bold text-[#303E6C]">Interview Focus</h3>
+            <h3 className="font-display text-base font-bold text-[#303E6C]">
+              5. Key Areas Requiring Improvement
+            </h3>
             <button
               type="button"
-              onClick={() => addListItem("interview_focus", { area: "", important_topics: "" })}
+              onClick={() =>
+                addListItem("improvement_areas", { technical_area: "", areas_for_improvement: "" })
+              }
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#D4DCEB] bg-[#FAFBFD] hover:bg-[#EEF1F8] text-xs font-semibold text-[#303E6C]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Area</span>
             </button>
           </div>
-          {focusList.map((row, idx) => (
+          {improvementAreas.map((row, idx) => (
             <div key={idx} className="grid grid-cols-12 gap-2 items-center">
               <input
                 type="text"
-                value={row.area || ""}
-                onChange={(e) => updateObjectListItem("interview_focus", idx, "area", e.target.value)}
-                placeholder="Area"
+                value={row.technical_area || ""}
+                onChange={(e) =>
+                  updateObjectListItem("improvement_areas", idx, "technical_area", e.target.value)
+                }
+                placeholder="Technical Area"
                 className="col-span-4 px-3 py-2 rounded-xl border border-[#D4DCEB] bg-[#FAFBFD] text-sm"
               />
               <input
                 type="text"
-                value={row.important_topics || ""}
+                value={row.areas_for_improvement || ""}
                 onChange={(e) =>
-                  updateObjectListItem("interview_focus", idx, "important_topics", e.target.value)
+                  updateObjectListItem("improvement_areas", idx, "areas_for_improvement", e.target.value)
                 }
-                placeholder="Important Topics"
+                placeholder="Areas for Improvement"
                 className="col-span-7 px-3 py-2 rounded-xl border border-[#D4DCEB] bg-[#FAFBFD] text-sm"
               />
               <button
                 type="button"
-                onClick={() => removeListItem("interview_focus", idx)}
+                onClick={() => removeListItem("improvement_areas", idx)}
                 className="col-span-1 p-2 text-rose-500 hover:text-rose-700"
-                aria-label="Remove focus area"
+                aria-label="Remove improvement area"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -545,11 +490,13 @@ export default function ReportEditor({
         </section>
       </div>
 
-      {/* Company Expectations & Selection Status Details */}
+      {/* 6. Company Expectations & 7. Final Assessment */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <section className="bg-white rounded-2xl border border-[#E2E6F0] shadow-card p-5 sm:p-6 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-base font-bold text-[#303E6C]">Company Expectations</h3>
+            <h3 className="font-display text-base font-bold text-[#303E6C]">
+              6. Company Expectations
+            </h3>
             <button
               type="button"
               onClick={() => addListItem("company_expectations", "")}
@@ -580,30 +527,41 @@ export default function ReportEditor({
         </section>
 
         <section className="bg-white rounded-2xl border border-[#E2E6F0] shadow-card p-5 sm:p-6 space-y-3">
-          <h3 className="font-display text-base font-bold text-[#303E6C]">Selection Status Details</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-base font-bold text-[#303E6C]">
+              7. Final Assessment
+            </h3>
+            <span
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getStatusBadgeStyle(
+                finalAssessment.status_badge || info.final_status
+              )}`}
+            >
+              {finalAssessment.status_badge || info.final_status || "Waiting for Update"}
+            </span>
+          </div>
           <div>
-            <FieldLabel>Status Headline</FieldLabel>
+            <FieldLabel>Status Badge</FieldLabel>
             <input
               type="text"
-              value={selDetails.headline || ""}
+              value={finalAssessment.status_badge || ""}
               onChange={(e) =>
                 onChange({
                   ...report,
-                  selection_status_details: { ...selDetails, headline: e.target.value },
+                  final_assessment: { ...finalAssessment, status_badge: e.target.value },
                 })
               }
               className={inputClass}
             />
           </div>
           <div>
-            <FieldLabel>Details (one per line)</FieldLabel>
+            <FieldLabel>Assessment Summary</FieldLabel>
             <textarea
               rows={4}
-              value={(selDetails.details || []).join("\n")}
+              value={finalAssessment.summary || ""}
               onChange={(e) =>
                 onChange({
                   ...report,
-                  selection_status_details: { ...selDetails, details: e.target.value.split("\n") },
+                  final_assessment: { ...finalAssessment, summary: e.target.value },
                 })
               }
               className={textareaClass}
@@ -612,11 +570,15 @@ export default function ReportEditor({
         </section>
       </div>
 
-      {/* Final Rating, Final Remark & Human Remarks */}
+      {/* 8. Overall Performance Rating & 9. Final Remark */}
       <section className="bg-white rounded-2xl border border-[#E2E6F0] shadow-card p-5 sm:p-6 space-y-4">
+        <h3 className="font-display text-base font-bold text-[#303E6C]">
+          8. Overall Performance Rating
+        </h3>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <FieldLabel htmlFor="final-rating-input">Final Rating (X.X/5 or Not rated)</FieldLabel>
+            <FieldLabel htmlFor="final-rating-input">Overall Rating (X/5 or Provisional)</FieldLabel>
             <input
               id="final-rating-input"
               type="text"
@@ -625,7 +587,7 @@ export default function ReportEditor({
               className={inputClass}
             />
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {FINAL_RATINGS.map((opt) => (
+              {OVERALL_RATINGS.map((opt) => (
                 <button
                   key={opt}
                   type="button"
@@ -643,20 +605,32 @@ export default function ReportEditor({
           </div>
 
           <div>
-            <FieldLabel>Rating Note / Disclaimer</FieldLabel>
-            <input
-              type="text"
-              value={report.rating_disclaimer || ""}
-              onChange={(e) => onChange({ ...report, rating_disclaimer: e.target.value })}
-              className={inputClass}
+            <FieldLabel>Rating Derivation Explanation</FieldLabel>
+            <textarea
+              rows={2}
+              value={report.rating_explanation || ""}
+              onChange={(e) => onChange({ ...report, rating_explanation: e.target.value })}
+              className={textareaClass}
             />
           </div>
         </div>
 
         <div>
-          <FieldLabel>Final Remark</FieldLabel>
+          <FieldLabel>Rating Disclaimer</FieldLabel>
+          <input
+            type="text"
+            value={report.rating_disclaimer || ""}
+            onChange={(e) => onChange({ ...report, rating_disclaimer: e.target.value })}
+            className={inputClass}
+          />
+        </div>
+
+        <div className="pt-2 border-t border-[#E6EAF3]">
+          <h3 className="font-display text-base font-bold text-[#303E6C] mb-2">
+            9. Final Remark
+          </h3>
           <textarea
-            rows={3}
+            rows={4}
             value={report.final_remark || ""}
             onChange={(e) => onChange({ ...report, final_remark: e.target.value })}
             className={textareaClass}
@@ -677,7 +651,7 @@ export default function ReportEditor({
           </div>
           {humanRemarks.length === 0 ? (
             <p className="text-xs text-[#6C7AA7]">
-              No human remarks added yet. Click &quot;Add Remark&quot; to include notes like communication or presentation feedback.
+              No human remarks added yet. Click &quot;Add Remark&quot; to include optional notes.
             </p>
           ) : (
             <div className="space-y-2">
@@ -687,7 +661,7 @@ export default function ReportEditor({
                     type="text"
                     value={item}
                     onChange={(e) => updateStringListItem("human_remarks", idx, e.target.value)}
-                    placeholder="e.g., Good Communication"
+                    placeholder="e.g., Good communication during follow-up call"
                     className={inputClass}
                   />
                   <button

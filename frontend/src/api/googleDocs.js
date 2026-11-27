@@ -234,14 +234,14 @@ function buildOverviewTabBlocks(companyName, reports) {
     ),
     makeParagraphLine("Table of Contents", "h2"),
     makeTableBlock([
-      ["#", "Candidate Name", "Interview Role", "Interview Rounds", "Selection Status", "Final Rating"],
+      ["#", "Candidate Name", "Interview Role", "Interview Round", "Final Selection Status", "Overall Rating"],
       ...reports.map((r, idx) => [
         String(idx + 1),
         r.student_info?.student_name || "Not specified",
         r.student_info?.role || "Not specified",
-        r.student_info?.interview_rounds || "Not specified",
-        r.student_info?.final_status || "Unclear",
-        r.overall_rating || "Not rated",
+        r.student_info?.interview_round || "Not specified",
+        r.student_info?.final_status || "Waiting for Update",
+        r.overall_rating || "Provisional",
       ]),
     ]),
   ];
@@ -250,98 +250,100 @@ function buildOverviewTabBlocks(companyName, reports) {
 function buildStudentTabBlocks(companyName, report) {
   const info = report.student_info || {};
   const blocks = [
+    makeParagraphLine(
+      report.report_title || "RSA – Student Interview Performance & Feedback Report",
+      "title"
+    ),
     makeLabelLine("Candidate Name", info.student_name),
     makeLabelLine("Company", companyName || info.company),
     makeLabelLine("Interview Role", info.role),
-    makeLabelLine("Interview Rounds", info.interview_rounds),
-    makeLabelLine("Selection Status", info.final_status),
+    makeLabelLine("Interview Round", info.interview_round),
+    makeLabelLine("Final Selection Status", info.final_status),
+    makeLabelLine("Interview Focus", info.interview_focus),
   ];
-  appendMultilineBody(blocks, info.status_summary, "body");
 
-  // Interview Process Table
-  blocks.push(makeParagraphLine("Interview Process", "h2"));
+  // 1. Interview Overview
+  blocks.push(makeParagraphLine("1. Interview Overview", "h2"));
+  appendMultilineBody(blocks, report.interview_overview, "body");
+
+  // 2. Interview Process
+  blocks.push(makeParagraphLine("2. Interview Process", "h2"));
   const procRows = report.interview_process || [];
   if (procRows.length === 0) {
-    blocks.push(makeParagraphLine("No round-by-round breakdown was specified.", "body"));
+    blocks.push(makeParagraphLine("No interview rounds were specified.", "body"));
   } else {
     blocks.push(
       makeTableBlock([
         ["Round", "Candidate's Experience", "Status"],
         ...procRows.map((r) => [
-          r.round_name || "Interview Round",
+          r.round_name || "Not specified",
           r.experience || "Not specified",
-          r.status || "Unclear",
+          r.status || "Pending",
         ]),
       ])
     );
   }
 
-  // Technical Questions and Candidate Assessment
-  blocks.push(makeParagraphLine("Technical Questions and Candidate Assessment", "h2"));
+  // 3. Technical Questions and Candidate Assessment
+  blocks.push(makeParagraphLine("3. Technical Questions and Candidate Assessment", "h2"));
   const questions = report.technical_questions || [];
   if (questions.length === 0) {
-    blocks.push(makeParagraphLine("No specific technical questions were reported in the recording.", "body"));
+    blocks.push(makeParagraphLine("No technical assessment questions were generated from the provided input.", "body"));
   } else {
     questions.forEach((qa, idx) => {
-      const qText = (qa.question || "Not specified").trim().replace(/^"+|"+$/g, "");
-      blocks.push(makeParagraphLine(`Q${idx + 1}: "${qText}"`, "h3"));
-      blocks.push(makeParagraphLine("Candidate Answer:", "bold_line"));
-      appendBullets(blocks, qa.candidate_answer, "Not mentioned in the recording.");
-      blocks.push(makeParagraphLine("Expected Answer:", "bold_line"));
-      appendBullets(blocks, qa.expected_answer);
-      blocks.push(makeLabelLine("Rating", qa.rating || "Not Independently Assessed"));
+      blocks.push(makeParagraphLine(`Q${idx + 1}. ${(qa.question || "Not specified").trim()}`, "h3"));
+      blocks.push(makeParagraphLine("Candidate's Response:", "bold_line"));
+      appendBullets(blocks, qa.candidate_response, "Not specified.");
+      blocks.push(makeParagraphLine("Expected Understanding:", "bold_line"));
+      appendBullets(blocks, qa.expected_understanding);
+      blocks.push(makeLabelLine("Rating", qa.rating || "Provisional"));
     });
   }
 
-  // Practical / Live Coding Round Assessments
-  (report.practical_round_assessments || []).forEach((prac) => {
-    blocks.push(makeParagraphLine(prac.title || "Live Coding / Practical Round Assessment", "h2"));
-    blocks.push(makeParagraphLine("Candidate's Explanation:", "bold_line"));
-    appendBullets(blocks, prac.candidate_explanation);
-    blocks.push(makeLabelLine("Assessment", prac.assessment));
-  });
-
-  // Interviewer Feedback
-  blocks.push(makeParagraphLine("Interviewer Feedback", "h2"));
+  // 4. Interviewer Feedback
+  blocks.push(makeParagraphLine("4. Interviewer Feedback", "h2"));
   appendBullets(blocks, report.interviewer_feedback);
 
-  // Interview Focus Table
-  blocks.push(makeParagraphLine("Interview Focus", "h2"));
-  const focusRows = report.interview_focus || [];
-  if (focusRows.length === 0) {
+  // 5. Key Areas Requiring Improvement
+  blocks.push(makeParagraphLine("5. Key Areas Requiring Improvement", "h2"));
+  const impRows = report.improvement_areas || [];
+  if (impRows.length === 0) {
     blocks.push(makeParagraphLine("Not specified", "body"));
   } else {
     blocks.push(
       makeTableBlock([
-        ["Area", "Important Topics"],
-        ...focusRows.map((f) => [f.area || "Area", f.important_topics || "Not specified"]),
+        ["Technical Area", "Areas for Improvement"],
+        ...impRows.map((row) => [
+          row.technical_area || "Not specified",
+          row.areas_for_improvement || "Not specified",
+        ]),
       ])
     );
   }
 
-  // Company Expectations
-  blocks.push(makeParagraphLine("Company Expectations", "h2"));
-  blocks.push(makeParagraphLine("Based on the candidate's account of the interview process:", "body"));
+  // 6. Company Expectations
+  blocks.push(makeParagraphLine("6. Company Expectations", "h2"));
   appendBullets(blocks, report.company_expectations);
 
-  // Selection Status
-  blocks.push(makeParagraphLine("Selection Status", "h2"));
-  const sel = report.selection_status_details || {};
-  blocks.push(makeParagraphLine(sel.headline || info.final_status || "Unclear", "bold_line"));
-  appendBullets(blocks, sel.details);
+  // 7. Final Assessment
+  blocks.push(makeParagraphLine("7. Final Assessment", "h2"));
+  const fa = report.final_assessment || {};
+  blocks.push(makeLabelLine("Selection Status", fa.status_badge || info.final_status || "Waiting for Update"));
+  appendMultilineBody(blocks, fa.summary, "body");
 
-  // Final Rating
-  blocks.push(makeParagraphLine("Final Rating", "h2"));
-  blocks.push(makeParagraphLine(report.overall_rating || "Not rated", "bold_line"));
+  // 8. Overall Performance Rating
+  blocks.push(makeParagraphLine("8. Overall Performance Rating", "h2"));
+  blocks.push(makeParagraphLine(report.overall_rating || "Provisional", "bold_line"));
+  appendMultilineBody(blocks, report.rating_explanation, "body");
   if (report.rating_disclaimer && report.rating_disclaimer !== "Not specified") {
     blocks.push(makeParagraphLine(report.rating_disclaimer, "muted"));
   }
 
-  // Final Remark
-  blocks.push(makeParagraphLine("Final Remark", "h2"));
+  // 9. Final Remark
+  blocks.push(makeParagraphLine("9. Final Remark", "h2"));
   appendMultilineBody(blocks, report.final_remark, "body");
 
-  // Human Remarks (optional)
+  // Optional Human Remarks
   const humanRemarks = (report.human_remarks || []).map((x) => x.trim()).filter(Boolean);
   if (humanRemarks.length > 0) {
     blocks.push(makeParagraphLine("Human Remarks", "h2"));
@@ -434,7 +436,7 @@ function buildPhaseBRequestsForTab(tabObj, tabId, blocks) {
           textStyle: {
             bold: true,
             weightedFontFamily: { fontFamily: "Arial" },
-            fontSize: { magnitude: 18, unit: "PT" },
+            fontSize: { magnitude: 17, unit: "PT" },
             foregroundColor: NAVY_COLOR,
           },
           fields: "bold,weightedFontFamily,fontSize,foregroundColor",

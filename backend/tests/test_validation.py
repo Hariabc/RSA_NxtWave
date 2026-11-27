@@ -1,47 +1,55 @@
-"""Tests for Pydantic report schemas and file upload helpers."""
+"""Tests for Pydantic report schemas, file upload helpers, and AAC conversion."""
 
 import io
+import subprocess
+import imageio_ffmpeg
 import pytest
 from fastapi import HTTPException, UploadFile
 from starlette.datastructures import Headers
 
 from app.schemas import RSAReport, StudentInformation, TechnicalQuestionAssessment
-from app.utils.file_utils import sanitize_filename_part, save_upload_to_temp, cleanup_temp_file
+from app.utils.file_utils import (
+    cleanup_temp_file,
+    prepare_audio_for_transcription,
+    sanitize_filename_part,
+    save_upload_to_temp,
+)
 
 
 def test_rsa_report_defaults_and_rating_normalization():
     report = RSAReport(
         student_info=StudentInformation(
-            student_name="  Sohil  ",
-            company="  Brainwave World  ",
+            student_name="  Hariprasad  ",
+            company="  Nextware  ",
             role="",
-            interview_rounds=None,
-            final_status="Awaiting Update",
-            status_summary="",
+            interview_round=None,
+            final_status="Rejected",
+            interview_focus=["Python", "RAG", "LangGraph"],
         ),
-        overall_rating="4",
+        overall_rating="2.5",
     )
-    assert report.student_info.student_name == "Sohil"
-    assert report.student_info.company == "Brainwave World"
+    assert report.student_info.student_name == "Hariprasad"
+    assert report.student_info.company == "Nextware"
     assert report.student_info.role == "Not specified"
-    assert report.student_info.interview_rounds == "Not specified"
-    assert report.student_info.final_status == "Awaiting Update"
-    assert report.overall_rating == "4.0/5"
+    assert report.student_info.interview_round == "Not specified"
+    assert report.student_info.final_status == "Rejected"
+    assert report.student_info.interview_focus == "Python, RAG, LangGraph"
+    assert report.overall_rating == "2.5/5"
 
-    unrated = RSAReport(
-        student_info=StudentInformation(student_name="Sohil", company="Brainwave World"),
+    provisional = RSAReport(
+        student_info=StudentInformation(student_name="Sohil", company="Nextware"),
         overall_rating="N/A",
     )
-    assert unrated.overall_rating == "Not rated"
+    assert provisional.overall_rating == "Provisional"
 
-    q = TechnicalQuestionAssessment(question="Explain Context API.", rating="4.5")
-    assert q.rating == "4.5/5"
-    q_unassessed = TechnicalQuestionAssessment(question="Explain Redux.", rating="N/A")
-    assert q_unassessed.rating == "Not Independently Assessed"
+    q = TechnicalQuestionAssessment(question="Explain RAG pipelines.", rating="3")
+    assert q.rating == "3/5"
+    q_prov = TechnicalQuestionAssessment(question="Explain LangGraph.", rating="N/A")
+    assert q_prov.rating == "Provisional"
 
 
 def test_sanitize_filename_part():
-    assert sanitize_filename_part("Brainwave World!") == "Brainwave_World"
+    assert sanitize_filename_part("Nextware Technologies!") == "Nextware_Technologies"
     assert sanitize_filename_part("../etc/passwd") == "etcpasswd"
     assert sanitize_filename_part("   ") == "Report"
 
@@ -99,10 +107,6 @@ async def test_save_upload_accepts_aac_and_cleans_up():
 
 
 def test_prepare_audio_converts_real_aac_to_m4a_and_cleans_up(tmp_path):
-    import subprocess
-    import imageio_ffmpeg
-    from app.utils.file_utils import prepare_audio_for_transcription
-
     aac_file = tmp_path / "sample.aac"
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     subprocess.run(
